@@ -31,11 +31,33 @@ def _normalize_service_account_info(info: dict[str, object]) -> dict[str, object
     return normalized
 
 
+def _load_from_st_secrets_table() -> dict[str, object] | None:
+    """Optionally load a `[google_service_account]` or `[gcp_service_account]` table."""
+    try:
+        import streamlit as st
+
+        for section in ("google_service_account", "gcp_service_account"):
+            if section in st.secrets:
+                raw = st.secrets[section]
+                if hasattr(raw, "to_dict"):
+                    return dict(raw.to_dict())
+                return dict(raw)
+    except Exception:
+        pass
+    return None
+
+
 def load_service_account_credentials(
     settings: AppSettings,
     scopes: Sequence[str],
 ) -> Credentials:
-    """Load Google service-account credentials from JSON string, file path, or `secret/`."""
+    """Load Google service-account credentials from st.secrets, JSON, file, or `secret/`."""
+    table_info = _load_from_st_secrets_table()
+    if table_info is not None:
+        return Credentials.from_service_account_info(
+            _normalize_service_account_info(table_info), scopes=list(scopes)
+        )
+
     if settings.google_service_account_json.strip():
         info = json.loads(settings.google_service_account_json, strict=False)
         return Credentials.from_service_account_info(
