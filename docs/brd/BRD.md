@@ -11,10 +11,10 @@
 | --- | --- |
 | **Project Name** | HC Team Performance Tracking System (TPTS) |
 | **Document Type** | Business Requirements Document (BRD) |
-| **Version** | 1.0 (Baseline Consolidation for Clean Rebuild) |
-| **Date** | 2026-12-11 |
-| **Status** | Draft — Pending Stakeholder Alignment on Open Decisions |
-| **Target Branch** | `feat/new-setup` |
+| **Version** | 2.0 (Updated to Reflect Implemented Single-Admin 3-Step System) |
+| **Date** | 2026-12-12 |
+| **Status** | Approved & Implemented on `master` |
+| **Target Branch** | `master` |
 | **Authoring Rule** | Consolidated exclusively from existing project documentation; zero invented requirements and zero modifications to existing source documents. |
 
 ### 1.2 Primary Source Documents (Traceability Registry)
@@ -381,3 +381,15 @@ To avoid assumptions or invented requirements before rebuilding from scratch, al
 | **BO-05: Immutable Multi-Month History** | `FR-A04`, `FR-B01`, `FR-B02`, `FR-G03`, `FR-H01`, `FR-H02` | `BR-02`, `BR-10`, `BR-15` | `NFR-04`, `NFR-07` | `SRC-02`, `SRC-03`, `SRC-05`, `SRC-09` |
 | **BO-06: Governance, Access Control & Approval Integrity** | `FR-C02`, `FR-D01`, `FR-F03`, `FR-F04`, `FR-I01`–`FR-I03` | `BR-11`–`BR-14`, `BR-16` | `NFR-01`, `NFR-02`, `NFR-03` | `SRC-01`, `SRC-04`, `SRC-05`, `SRC-06`, `SRC-08`, `SRC-09` |
 | **BO-07: Safe Operations, Backup & Future Scalability** | `FR-G01`, `FR-I04`, `FR-I05` | `BR-17`, `BR-18` | `NFR-05`–`NFR-10` | `SRC-03`, `SRC-06`, `SRC-07`, `SRC-08`, `SRC-09` |
+
+---
+
+## 11. Resolved Decisions & Implemented Baseline (v2.0)
+
+The following stakeholder decisions were finalized and implemented in the clean rebuild:
+
+1. **Single-Admin Operating Model (`OQ-01` Resolved):** Single `admin` account authenticated via PBKDF2-HMAC-SHA256 password hash in Streamlit Secrets (`.streamlit/secrets.toml`) / `.env`, with no registration or multi-user management.
+2. **3-Step Human-in-the-Loop Governance Workflow:**
+   - **Step 1 (`source_file_registry`):** Read-only Drive folder scan, file classification (`Monthly File`, `Metadata File`, `Other / Unknown`), and explicit Admin verification.
+   - **Step 2 (`worksheet_mapping_registry`):** Verified Monthly KPI files only; `<Unit> - <Club>` extraction from worksheet names; worksheet preview, automatic `TOTAL`-delimited team block recommendation, extraction of 5 required KPI fields (`Target`, `Actual`, `Target Score`, `Actual Score`, `Weight`) with auto-calculated `% Achieve`, `Total Weighted Score`, and `Maximum Weighted Score`, plus individual and bulk confirmation.
+   - **Step 3 (`criteria_change_verifications` + Dashboard):** Team KPI Completion Dashboard tracking **KPI Setup Completion** (`Target Score` + `Weight`) and **KPI Actual Completion** (`Actual Score`) separately, issue monitoring, yearly/monthly drill-down, cross-month criteria consistency alerts requiring Admin verification, and non-destructive live **Refresh Data**.

@@ -1,58 +1,59 @@
 # System Architecture — HC Team Performance Tracking System (TPTS)
 
+**Version:** 2.0 (Clean Single-Admin 3-Step Architecture)  
+**Date:** 2026-12-12
+
+---
+
 ## 1. Layered Modular Monolith
 
-TPTS Phase 2 separates responsibilities across four strict layers:
+TPTS separates presentation, application orchestration, domain contracts, persistence repositories, and external Google API integrations across five clear packages:
 
-| Layer | Package | Responsibility |
+| Layer | Package / Files | Responsibility |
 | --- | --- | --- |
-| **Presentation** | `app.py`, `src/pages/*`, `src/components/*` | Streamlit UI, login/logout views, filters, charts, tables, and user feedback states. Never calls Google Sheets API directly. |
-| **Application** | `src/application/*` | `AuthService`, `AuthorizationService`, `AuditService`, `PerformanceApplicationService`, and `AppContainer`. Enforces RBAC, organizational scopes, scoring, locking, and audit logging. |
-| **Domain** | `src/models/*`, `src/core/exceptions.py` | Pydantic v2 entities, optimistic concurrency `version` fields, and `compute_weighted_contribution()`. |
-| **Infrastructure** | `src/infrastructure/*`, `src/repositories/*`, `config/*` | `GoogleSheetsClient` (batching, exponential backoff, TTL cache), `SheetsRepository`, `InMemoryRepository`, `GoogleOIDCAuthProvider`, `DevAuthProvider`. |
+| **Configuration** | `config/settings.py`, `.streamlit/secrets.toml.example`, `.env.example` | Typed `AppSettings` (Pydantic v2) loading from environment variables and `st.secrets`. Never hardcodes credentials or private resource IDs. |
+| **Presentation** | `app.py`, `src/pages/{login,exploration,worksheet_mapping,dashboard}.py` | Streamlit UI for single-admin sign-in and the 3-step workflow. Never calls Google APIs directly. |
+| **Core Session** | `src/core/session.py` | Session state lifecycle, TTL expiry enforcement, and brute-force lockout protection. |
+| **Application** | `src/application/{auth_service,file_classifier,exploration_service,worksheet_mapping_service,kpi_dashboard_service}.py` | Business rules: PBKDF2-SHA256 authentication, filename classification, Drive/registry merging, worksheet annotation extraction, Setup/Actual completion math, issue classification, and cross-month criteria diffing. |
+| **Domain Models** | `src/models/{source_file,worksheet_mapping,kpi_dashboard}.py` | Pydantic v2 entities, enums, and invariant validators. |
+| **Repositories** | `src/repositories/{source_registry_repository,worksheet_mapping_repository,criteria_change_repository}.py` | Repository Pattern interfaces (`ABC`) with Google Sheets implementations and `InMemory*` implementations for 100% offline testing. |
+| **Infrastructure** | `src/infrastructure/{google_credentials,drive_client,sheets_client,kfp_worksheet_parser}.py` | Shared service-account loader, strictly read-only Google Drive scanner (`drive.readonly`), Google Sheets client (title-first resolution, `RAW` value writes), and KFP stacked-block parser. |
 
 ---
 
-## 2. Google Spreadsheet Data Model (`HC_Performance_Database`)
+## 2. End-to-End Data Flow
 
-All 21 worksheets use stable string IDs (`id` column — **never** worksheet row numbers) and optimistic concurrency (`version` integer column).
-
-### Organization
-- `units` (`id`, `code`, `name`, `lead_name`, `description`, `location`, `status`, `version`, `updated_at`)
-- `clubs` (`id`, `code`, `name`, `unit_id` -> `units.id`, `lead_name`, `description`, `focus_area`, `status`, `version`, `updated_at`)
-- `teams` (`id`, `code`, `name`, `club_id` -> `clubs.id`, `unit_id` -> `units.id`, `manager_user_id` -> `users.id`, `description`, `target_headcount`, `status`, `version`, `updated_at`)
-
-### Identity & Access
-- `users` (`id`, `employee_code`, `full_name`, `email`, `title`, `roles`, `memberships`, `primary_unit_id`, `primary_club_id`, `status`, `joined_date`, `version`, `updated_at`)
-- `roles` (`id`, `name`, `description`, `is_system`, `version`)
-- `permissions` (`id`, `code`, `category`, `description`, `version`)
-- `role_permissions` (`id`, `role_name`, `permission_code`, `version`)
-- `user_roles` (`id`, `user_id`, `role_name`, `scope_type` [`GLOBAL|UNIT|CLUB|TEAM`], `scope_id`, `status`, `version`)
-- `user_teams` (`id`, `user_id`, `team_id`, `is_primary`, `capacity_percent`, `status`, `version`)
-
-### Criteria
-- `criteria_templates` (`id`, `name`, `description`, `category`, `default_scoring_method`, `default_max_score`, `default_weight_percent`, `version`)
-- `team_criteria` (`id`, `team_id`, `name`, `description`, `category`, `scoring_method`, `max_score`, `weight_percent`, `version`, `approval_status`, `owner_note`, `record_version`, `updated_at`)
-- `criteria_versions` (`id`, `team_id`, `version_tag`, `criteria_ids`, `total_weight_percent`, `approved_by`, `approved_at`, `is_active`, `version`)
-
-### Performance & Workflow
-- `reporting_periods` (`id`, `month`, `year`, `due_date`, `status`, `version`)
-- `performance_reports` (`id`, `team_id`, `month`, `criteria_version_tag`, `submitted_by`, `submitted_at`, `status`, `overall_score`, `is_locked`, `evidence_files`, `summary_note`, `criterion_scores`, `review_history`, `version`, `updated_at`)
-- `performance_scores` (`id`, `report_id`, `team_id`, `month`, `criterion_id`, `criterion_name`, `criteria_version`, `weight_percent`, `max_score`, `achieved_score`, `weighted_contribution`, `evidence_note`, `version`)
-- `performance_evidence` (`id`, `report_id`, `filename`, `storage_ref`, `uploaded_by`, `uploaded_at`, `version`)
-- `report_reviews` (`id`, `report_id`, `reviewer_user_id`, `reviewer_name`, `decision`, `comment`, `reviewed_at`, `version`)
-- `report_status_history` (`id`, `report_id`, `from_status`, `to_status`, `changed_by`, `changed_at`, `note`, `version`)
-
-### System
-- `system_configuration` (`id`, `key`, `value`, `description`, `updated_by`, `updated_at`, `version`)
-- `audit_logs` (`id`, `timestamp`, `actor_user_id`, `actor_name`, `action`, `entity_type`, `entity_id`, `scope_info`, `detail`, `version`)
-- `data_change_queue` (`id`, `operation_id`, `entity_type`, `entity_id`, `action`, `status`, `created_at`, `completed_at`, `error_message`, `version`)
+```mermaid
+flowchart TD
+    Auth["Admin Sign In<br/>PBKDF2-SHA256 via st.secrets / .env"] --> Step1
+    Step1["Step 1: File Exploration & Verification<br/>DriveClient (drive.readonly) + FileClassifier"] --> Reg1["source_file_registry<br/>(Google Sheets)"]
+    Reg1 --> Step2["Step 2: Worksheet Mapping Confirmation<br/>Verified Monthly Files Only<br/>Preview + Auto Team Blocks + 5 KPI Fields"]
+    Step2 --> Reg2["worksheet_mapping_registry<br/>(Google Sheets)"]
+    Reg1 --> Step3["Step 3: Team KPI Completion Dashboard<br/>Live Read-Only Refresh + Setup/Actual Progress<br/>Issues + Yearly Overview + Criteria Diff"]
+    Reg2 --> Step3
+    Step3 --> Reg3["criteria_change_verifications<br/>(Google Sheets)"]
+```
 
 ---
 
-## 3. Security & Concurrency Boundaries
+## 3. Google Sheets Persistence Model
 
-- **Google Sheets Limitations:** Google Sheets does not provide ACID transactions, foreign keys, unique constraints, or row-level security.
-- **Mitigations:** `SheetsRepository` enforces Pydantic validation, duplicate-ID checks, and optimistic concurrency (`expected_version`) before writes. `AuditService.run_reconciliation()` detects orphan references, duplicate emails, and unbalanced weights caused by manual spreadsheet edits.
-- **Manual Edits:** Restrict spreadsheet editor access to trusted data stewards; manual edits cannot be attributed to individual app users and bypass application RBAC.
-- **Secrets:** Never store plaintext passwords, OAuth tokens, or service-account keys in Google Sheets or version control.
+All persistence targets a single configured registry Google Spreadsheet (`TPTS_REGISTRY_SPREADSHEET_ID`) using title-first worksheet resolution and `valueInputOption="RAW"` to prevent date auto-formatting corruption:
+
+1. **`source_file_registry`** (`TPTS_REGISTRY_SHEET_NAME`):
+   - Keyed by `file_id`.
+   - Columns: `file_id`, `file_name`, `mime_type`, `drive_url`, `folder_id`, `suggested_classification`, `suggested_month`, `detection_reason`, `confirmed_classification`, `confirmed_month`, `verification_status`, `verified_by`, `verified_at`, `notes`, `discovered_at`, `updated_at`.
+2. **`worksheet_mapping_registry`** (`TPTS_MAPPING_SHEET_NAME`):
+   - Keyed by `(file_id, worksheet_name)` — one row per worksheet containing all of its teams.
+   - Columns: `file_id`, `file_name`, `reporting_month`, `worksheet_name`, `worksheet_gid`, `worksheet_url`, `recommended_unit`, `recommended_club`, `extracted_teams`, `confirmed_unit`, `confirmed_club`, `confirmed_teams`, `column_mapping_json`, `annotations_json`, `extracted_criteria_json`, `verification_status`, `confirmed_by`, `confirmed_at`, `notes`, `updated_at`.
+3. **`criteria_change_verifications`** (`TPTS_CRITERIA_CHANGE_SHEET_NAME`):
+   - Keyed by `(team_name.lower(), from_month, to_month)`.
+   - Columns: `team_name`, `unit`, `club`, `from_month`, `to_month`, `added_criteria_json`, `removed_criteria_json`, `status`, `verified_by`, `verified_at`, `notes`.
+
+---
+
+## 4. Security Boundaries
+
+- **Strictly Read-Only Source Access:** `DriveClient` requests only `https://www.googleapis.com/auth/drive.readonly`; original source files and KPI worksheets are never modified or moved.
+- **Credential Hygiene:** `.env`, `.streamlit/secrets.toml`, `secret/`, `*service_account*.json`, and `*.pem`/`*.key` are git-ignored. No private keys, passwords, or internal Drive/Spreadsheet IDs are stored in source code or documentation.
+- **Authentication Hardening:** PBKDF2-HMAC-SHA256 (`600,000` iterations) with constant-time `hmac.compare_digest`, fail-closed when unconfigured, configurable session TTL (default 480 min), and 60-second lockout after 5 consecutive failed sign-in attempts.

@@ -20,7 +20,12 @@ from src.models.source_file import (
     SourceFileRegistryRecord,
     VerificationStatus,
 )
-from src.repositories.source_registry_repository import InMemorySourceRegistryRepository
+from src.repositories.source_registry_repository import (
+    REGISTRY_COLUMNS,
+    GoogleSheetsSourceRegistryRepository,
+    InMemorySourceRegistryRepository,
+    record_to_row,
+)
 
 
 class FakeDriveClient:
@@ -209,3 +214,199 @@ def test_confirm_classifications_validates_monthly_and_persists_idempotently() -
     persisted = {r.file_id: r for r in repo.list_all()}
     assert len(persisted) == 2
     assert persisted["f-1"].confirmed_month == "2026-02"
+
+
+def test_sheets_repository_handles_legacy_timestamp_in_classification_column() -> None:
+    class _StubSheetsClient:
+        def resolve_or_create_worksheet(
+            self,
+            spreadsheet_id: str,
+            preferred_title: str,
+            fallback_gid: int | None = None,
+            headers: list[str] | None = None,
+        ) -> tuple[str, int]:
+            return "source_file_registry", 1757508215
+
+        def read_rows(self, spreadsheet_id: str, sheet_title: str) -> list[list[str]]:
+            return [
+                REGISTRY_COLUMNS,
+                [
+                    "ORG-43DD86920A",
+                    "Finished Products",
+                    "Finished Product Manager",
+                    "finished product manager",
+                    "legacy-source-sheet-id",
+                    "2026-12-09T15:57:06.051812+00:00",
+                    "4",
+                ],
+                [
+                    "drive-1",
+                    "KFP Executive KPI Dashboard 2026 November",
+                    "application/vnd.google-apps.spreadsheet",
+                    "https://docs.google.com/spreadsheets/d/drive-1/edit",
+                    "folder-1",
+                    "Monthly File",
+                    "2026-11",
+                    "Detected reporting month 2026-11 in file name.",
+                    "Monthly File",
+                    "2026-11",
+                    "VERIFIED",
+                    "admin",
+                    "2026-12-12T03:00:00+00:00",
+                    "",
+                    "2026-12-12T03:00:00+00:00",
+                    "2026-12-12T03:00:00+00:00",
+                ],
+            ]
+
+    repo = GoogleSheetsSourceRegistryRepository(
+        sheets_client=_StubSheetsClient(),  # type: ignore[arg-type]
+        spreadsheet_id="sheet-1",
+        sheet_gid=1950947861,
+    )
+    drive = FakeDriveClient(
+        [
+            DiscoveredDriveFile(
+                file_id="drive-1",
+                file_name="KFP Executive KPI Dashboard 2026 November",
+                folder_id="folder-1",
+            )
+        ]
+    )
+    service = DataExplorationService(
+        drive_client=drive,
+        registry_repository=repo,
+        classifier=FileClassifier(),
+    )
+
+    records = service.scan_and_classify("folder-1")
+
+    assert len(records) == 1
+    assert records[0].file_id == "drive-1"
+    assert records[0].verification_status == VerificationStatus.VERIFIED
+
+
+def test_record_to_row_aligns_to_custom_header_order() -> None:
+    record = SourceFileRegistryRecord(
+        file_id="f-99",
+        file_name="KPI Report 2026-05",
+        suggested_classification=FileClassification.MONTHLY_FILE,
+        suggested_month="2026-05",
+    )
+    custom_headers = ["file_name", "suggested_classification", "file_id"]
+
+    row = record_to_row(record, headers=custom_headers)
+
+    assert row == ["KPI Report 2026-05", "Monthly File", "f-99"]
+
+
+def test_row_to_record_normalizes_sheets_auto_formatted_month_dates() -> None:
+    from src.repositories.source_registry_repository import row_to_record
+
+    row = [
+        "file-123",
+        "Executive KPI Dashboard 2026 December",
+        "application/vnd.google-apps.spreadsheet",
+        "https://docs.google.com/spreadsheets/d/file-123/edit",
+        "folder-1",
+        "Monthly File",
+        "12/1/2026",
+        "Detected reporting month 2026-12 in file name.",
+        "Monthly File",
+        "12/1/2026",
+        "VERIFIED",
+        "admin",
+        "2026-12-12T03:46:42+00:00",
+        "",
+        "2026-12-12T03:46:08+00:00",
+        "2026-12-12T03:46:42+00:00",
+    ]
+    record = row_to_record(REGISTRY_COLUMNS, row)
+
+    assert record.suggested_month == "2026-12"
+    assert record.confirmed_month == "2026-12"
+    assert record.verification_status == VerificationStatus.VERIFIED
+
+
+def test_sheets_client_resolves_by_title_even_when_gid_is_outdated() -> None:
+    from src.infrastructure.sheets_client import GoogleSheetsClient
+
+    class _FakeExec:
+        def __init__(self, payload: dict[str, object]) -> None:
+            self._payload = payload
+
+        def execute(self) -> dict[str, object]:
+            return self._payload
+
+    class _FakeSpreadsheets:
+        def get(self, **kwargs: object) -> _FakeExec:
+            return _FakeExec(
+                {
+                    "sheets": [
+                        {"properties": {"sheetId": 1757508215, "title": "source_file_registry"}}
+                    ]
+                }
+            )
+
+    class _FakeService:
+        def spreadsheets(self) -> _FakeSpreadsheets:
+            return _FakeSpreadsheets()
+
+    client = GoogleSheetsClient(_FakeService())
+    title, gid = client.resolve_or_create_worksheet(
+        "sheet-1",
+        preferred_title="source_file_registry",
+        fallback_gid=1950947861,
+        headers=REGISTRY_COLUMNS,
+    )
+
+    assert title == "source_file_registry"
+    assert gid == 1757508215
+
+
+def test_sheets_client_creates_worksheet_with_headers_when_missing() -> None:
+    from src.infrastructure.sheets_client import GoogleSheetsClient
+
+    calls: list[tuple[str, object]] = []
+
+    class _FakeExec:
+        def __init__(self, payload: dict[str, object]) -> None:
+            self._payload = payload
+
+        def execute(self) -> dict[str, object]:
+            return self._payload
+
+    class _FakeValues:
+        def update(self, **kwargs: object) -> _FakeExec:
+            calls.append(("update", kwargs))
+            return _FakeExec({})
+
+    class _FakeSpreadsheets:
+        def get(self, **kwargs: object) -> _FakeExec:
+            return _FakeExec({"sheets": [{"properties": {"sheetId": 111, "title": "Other"}}]})
+
+        def batchUpdate(self, **kwargs: object) -> _FakeExec:
+            calls.append(("batchUpdate", kwargs))
+            return _FakeExec(
+                {"replies": [{"addSheet": {"properties": {"sheetId": 999}}}]}
+            )
+
+        def values(self) -> _FakeValues:
+            return _FakeValues()
+
+    class _FakeService:
+        def spreadsheets(self) -> _FakeSpreadsheets:
+            return _FakeSpreadsheets()
+
+    client = GoogleSheetsClient(_FakeService())
+    title, gid = client.resolve_or_create_worksheet(
+        "sheet-1",
+        preferred_title="source_file_registry",
+        fallback_gid=1950947861,
+        headers=REGISTRY_COLUMNS,
+    )
+
+    assert title == "source_file_registry"
+    assert gid == 999
+    assert calls[0][0] == "batchUpdate"
+    assert calls[1][0] == "update"

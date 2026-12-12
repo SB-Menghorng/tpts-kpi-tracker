@@ -1,6 +1,6 @@
 [project]
 name = "tpts"
-version = "0.1.0"
+version = "1.0.0"
 description = "HC Team Performance Tracking System (TPTS)"
 requires-python = ">=3.11"
 

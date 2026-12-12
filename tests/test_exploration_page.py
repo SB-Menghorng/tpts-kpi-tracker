@@ -28,7 +28,7 @@ class _FakeDrive:
 
 def test_exploration_page_scan_review_and_confirm_workflow(monkeypatch) -> None:
     monkeypatch.setenv("TPTS_ADMIN_PASSWORD", "MyAdminSecret99!")
-    monkeypatch.delenv("TPTS_ADMIN_PASSWORD_HASH", raising=False)
+    monkeypatch.setenv("TPTS_ADMIN_PASSWORD_HASH", "")
     monkeypatch.setenv("TPTS_GOOGLE_DRIVE_FOLDER_ID", "folder-1")
     monkeypatch.setenv("TPTS_REGISTRY_SPREADSHEET_ID", "registry-1")
     monkeypatch.setenv("TPTS_REGISTRY_SHEET_GID", "0")
@@ -84,6 +84,10 @@ def test_exploration_page_scan_review_and_confirm_workflow(monkeypatch) -> None:
 
     assert len(at.error) == 0
     assert len(at.success) >= 1
+    assert any("Verification saved:" in s.value for s in at.success)
+    assert any("In-Memory Registry" in s.value for s in at.success)
+    assert any("VERIFIED" in m.value for m in at.markdown)
+    assert not any("PENDING" in m.value for m in at.markdown)
     saved = {r.file_id: r for r in repo.list_all()}
     assert len(saved) == 2
     assert saved["drive-1"].verification_status == VerificationStatus.VERIFIED

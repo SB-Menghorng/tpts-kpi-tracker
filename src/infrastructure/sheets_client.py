@@ -40,18 +40,71 @@ class GoogleSheetsClient:
             if sheet.get("properties", {}).get("title")
         ]
 
-    def resolve_sheet_title_by_gid(self, spreadsheet_id: str, gid: int) -> str:
-        """Resolve a worksheet title from its numeric `gid` (`sheetId`)."""
+    def list_worksheets(self, spreadsheet_id: str) -> list[tuple[str, int]]:
+        """Return `(title, sheetId)` pairs for all worksheets in `spreadsheet_id`."""
         meta = (
             self._service.spreadsheets()
             .get(spreadsheetId=spreadsheet_id, fields="sheets(properties(sheetId,title))")
             .execute()
         )
-        for sheet in meta.get("sheets", []):
-            props = sheet.get("properties", {})
-            if props.get("sheetId") == gid:
-                return str(props["title"])
-        raise ValueError(f"Worksheet with gid={gid} not found in spreadsheet {spreadsheet_id}.")
+        return [
+            (str(props["title"]), int(props["sheetId"]))
+            for sheet in meta.get("sheets", [])
+            if (props := sheet.get("properties", {})).get("title") is not None
+            and props.get("sheetId") is not None
+        ]
+
+    def resolve_sheet_title_by_gid(self, spreadsheet_id: str, gid: int) -> str:
+        """Resolve a worksheet title from its numeric `gid` (`sheetId`)."""
+        worksheets = self.list_worksheets(spreadsheet_id)
+        for title, sheet_id in worksheets:
+            if sheet_id == gid:
+                return title
+        available = ", ".join(f"{t} (gid={sid})" for t, sid in worksheets) or "none"
+        raise ValueError(
+            f"Worksheet with gid={gid} not found in spreadsheet {spreadsheet_id}. "
+            f"Available worksheets: {available}"
+        )
+
+    def resolve_or_create_worksheet(
+        self,
+        spreadsheet_id: str,
+        preferred_title: str,
+        fallback_gid: int | None = None,
+        headers: list[str] | None = None,
+    ) -> tuple[str, int]:
+        """Resolve a worksheet by title first, then optional GID, or create it with headers."""
+        worksheets = self.list_worksheets(spreadsheet_id)
+        cleaned_title = preferred_title.strip()
+        if cleaned_title:
+            for title, sheet_id in worksheets:
+                if title == cleaned_title:
+                    return title, sheet_id
+
+        if fallback_gid is not None and fallback_gid > 0:
+            for title, sheet_id in worksheets:
+                if sheet_id == fallback_gid:
+                    return title, sheet_id
+
+        if not cleaned_title:
+            available = ", ".join(f"{t} (gid={sid})" for t, sid in worksheets) or "none"
+            raise ValueError(
+                f"Target worksheet not found in spreadsheet {spreadsheet_id}. "
+                f"Available worksheets: {available}"
+            )
+
+        resp = (
+            self._service.spreadsheets()
+            .batchUpdate(
+                spreadsheetId=spreadsheet_id,
+                body={"requests": [{"addSheet": {"properties": {"title": cleaned_title}}}]},
+            )
+            .execute()
+        )
+        new_gid = int(resp["replies"][0]["addSheet"]["properties"]["sheetId"])
+        if headers:
+            self.write_rows(spreadsheet_id, cleaned_title, 1, [headers])
+        return cleaned_title, new_gid
 
     def read_rows(self, spreadsheet_id: str, sheet_title: str) -> list[list[str]]:
         """Read all non-empty rows from `sheet_title`."""
@@ -77,7 +130,7 @@ class GoogleSheetsClient:
             .update(
                 spreadsheetId=spreadsheet_id,
                 range=range_name,
-                valueInputOption="USER_ENTERED",
+                valueInputOption="RAW",
                 body={"values": rows},
             )
             .execute()
@@ -96,7 +149,7 @@ class GoogleSheetsClient:
             .append(
                 spreadsheetId=spreadsheet_id,
                 range=range_name,
-                valueInputOption="USER_ENTERED",
+                valueInputOption="RAW",
                 insertDataOption="INSERT_ROWS",
                 body={"values": rows},
             )

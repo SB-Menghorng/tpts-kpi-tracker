@@ -9,7 +9,14 @@ from streamlit.testing.v1 import AppTest
 
 from config.settings import AppSettings
 from src.application.auth_service import AdminAuthService
-from src.core.session import clear_session, is_authenticated, set_authenticated_session
+from src.core.session import (
+    MAX_FAILED_ATTEMPTS,
+    clear_session,
+    get_lockout_remaining_seconds,
+    is_authenticated,
+    record_failed_attempt,
+    set_authenticated_session,
+)
 
 APP_PATH = Path(__file__).resolve().parents[1] / "app.py"
 
@@ -85,10 +92,14 @@ def test_session_lifecycle_and_expiration() -> None:
 
 
 def test_app_login_flow_rejects_wrong_password_and_allows_valid_admin(monkeypatch) -> None:
-    monkeypatch.setenv("TPTS_ADMIN_PASSWORD", "MyAdminSecret99!")
-    monkeypatch.delenv("TPTS_ADMIN_PASSWORD_HASH", raising=False)
+    pw_hash = AdminAuthService.hash_password("MyAdminSecret99!")
+    monkeypatch.setenv("TPTS_ADMIN_PASSWORD_HASH", pw_hash)
+    monkeypatch.setenv("TPTS_ADMIN_PASSWORD", "")
 
-    at = AppTest.from_file(APP_PATH).run()
+    at = AppTest.from_file(APP_PATH)
+    at.secrets["TPTS_ADMIN_PASSWORD_HASH"] = pw_hash
+    at.secrets["TPTS_ADMIN_PASSWORD"] = ""
+    at.run()
 
     assert len(at.error) == 0
     assert len(at.text_input) == 1
@@ -122,3 +133,16 @@ def test_app_shows_warning_when_admin_password_not_configured(monkeypatch) -> No
 
     assert len(at.warning) == 1
     assert "not configured" in at.warning[0].value.lower()
+
+
+def test_failed_login_attempts_trigger_temporary_lockout() -> None:
+    session_state: dict[str, object] = {}
+    start = datetime(2026, 12, 12, 10, 0, tzinfo=UTC)
+
+    for _ in range(MAX_FAILED_ATTEMPTS - 1):
+        record_failed_attempt(session_state, now=start)
+        assert get_lockout_remaining_seconds(session_state, now=start) == 0
+
+    record_failed_attempt(session_state, now=start)
+    assert get_lockout_remaining_seconds(session_state, now=start) > 0
+    assert get_lockout_remaining_seconds(session_state, now=start + timedelta(seconds=65)) == 0

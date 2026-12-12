@@ -10,9 +10,8 @@ from pydantic import BaseModel, Field
 
 def _read_config_value(key: str, default: str = "") -> str:
     """Read a configuration key from environment variables, falling back to Streamlit secrets."""
-    env_val = os.getenv(key)
-    if env_val is not None and env_val.strip() != "":
-        return env_val.strip()
+    if key in os.environ:
+        return os.environ[key].strip()
 
     try:
         import streamlit as st
@@ -37,7 +36,10 @@ class AppSettings(BaseModel):
 
     google_drive_folder_id: str = ""
     registry_spreadsheet_id: str = ""
+    registry_sheet_name: str = "source_file_registry"
     registry_sheet_gid: int = Field(default=0, ge=0)
+    mapping_sheet_name: str = "worksheet_mapping_registry"
+    criteria_change_sheet_name: str = "criteria_change_verifications"
     google_service_account_file: str = ""
     google_service_account_json: str = ""
 
@@ -57,13 +59,29 @@ class AppSettings(BaseModel):
         except ValueError:
             registry_gid = 0
 
+        admin_password_env = os.environ.get("TPTS_ADMIN_PASSWORD", "").strip()
+        admin_hash = (
+            ""
+            if admin_password_env and "TPTS_ADMIN_PASSWORD_HASH" not in os.environ
+            else _read_config_value("TPTS_ADMIN_PASSWORD_HASH")
+        )
+
         return cls(
             admin_password=_read_config_value("TPTS_ADMIN_PASSWORD"),
-            admin_password_hash=_read_config_value("TPTS_ADMIN_PASSWORD_HASH"),
+            admin_password_hash=admin_hash,
             session_ttl_minutes=ttl_minutes,
             google_drive_folder_id=_read_config_value("TPTS_GOOGLE_DRIVE_FOLDER_ID"),
             registry_spreadsheet_id=_read_config_value("TPTS_REGISTRY_SPREADSHEET_ID"),
+            registry_sheet_name=_read_config_value(
+                "TPTS_REGISTRY_SHEET_NAME", "source_file_registry"
+            ),
             registry_sheet_gid=registry_gid,
+            mapping_sheet_name=_read_config_value(
+                "TPTS_MAPPING_SHEET_NAME", "worksheet_mapping_registry"
+            ),
+            criteria_change_sheet_name=_read_config_value(
+                "TPTS_CRITERIA_CHANGE_SHEET_NAME", "criteria_change_verifications"
+            ),
             google_service_account_file=_read_config_value("GOOGLE_SERVICE_ACCOUNT_FILE"),
             google_service_account_json=_read_config_value("GOOGLE_SERVICE_ACCOUNT_JSON"),
         )

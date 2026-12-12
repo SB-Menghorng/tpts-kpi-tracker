@@ -12,11 +12,14 @@ env/
 # Environment & Secrets (NEVER commit credentials)
 .env
 .env.local
+.streamlit/secrets.toml
 secret/
 *service_account*.json
 *client_secret*.json
 credentials.json
 token.json
+*.pem
+*.key
 
 # Local Dev Evidence & Backups
 data/evidence_store/

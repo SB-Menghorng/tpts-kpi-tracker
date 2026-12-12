@@ -50,6 +50,14 @@ class DataExplorationService:
         """Load already-persisted records from the target registry."""
         return self._repository.list_all()
 
+    def get_target_worksheet_name(self) -> str | None:
+        """Return the resolved target worksheet name for the registry."""
+        return self._repository.get_target_worksheet_name()
+
+    def get_target_sheet_gid(self) -> int | None:
+        """Return the resolved target worksheet GID for the registry."""
+        return self._repository.get_target_sheet_gid()
+
     def scan_and_classify(
         self,
         folder_id: str,
