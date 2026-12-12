@@ -56,6 +56,8 @@ def _build_credentials(
     try:
         return Credentials.from_service_account_info(normalized, scopes=list(scopes))
     except Exception as exc:
+        import base64
+
         pk = str(normalized.get("private_key", ""))
         begin = "-----BEGIN PRIVATE KEY-----"
         end = "-----END PRIVATE KEY-----"
@@ -65,9 +67,20 @@ def _build_credentials(
             else ""
         )
         body_clean = "".join(body.split())
+        der_len = -1
+        asn1_len = -1
+        try:
+            der = base64.b64decode(body_clean, validate=False)
+            der_len = len(der)
+            if len(der) >= 4 and der[0] == 0x30 and der[1] == 0x82:
+                asn1_len = 4 + ((der[2] << 8) | der[3])
+        except Exception:
+            pass
         raise ValueError(
-            f"{exc} (source={source_label}, pk_len={len(pk)}, "
-            f"b64_len={len(body_clean)}, mod4={len(body_clean) % 4})"
+            f"{exc} (source={source_label}, client_email={normalized.get('client_email', '')}, "
+            f"key_id={str(normalized.get('private_key_id', ''))[:8]}, "
+            f"pk_len={len(pk)}, b64_len={len(body_clean)}, "
+            f"der_len={der_len}, asn1_len={asn1_len})"
         ) from exc
 
 
