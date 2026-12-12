@@ -11,14 +11,25 @@ from google.oauth2.service_account import Credentials
 from config.settings import AppSettings
 
 
+def _normalize_service_account_info(info: dict[str, object]) -> dict[str, object]:
+    """Normalize escaped newlines in `private_key` from TOML/env secrets."""
+    normalized = dict(info)
+    private_key = normalized.get("private_key")
+    if isinstance(private_key, str) and "\\n" in private_key:
+        normalized["private_key"] = private_key.replace("\\n", "\n")
+    return normalized
+
+
 def load_service_account_credentials(
     settings: AppSettings,
     scopes: Sequence[str],
 ) -> Credentials:
     """Load Google service-account credentials from JSON string, file path, or `secret/`."""
     if settings.google_service_account_json.strip():
-        info = json.loads(settings.google_service_account_json)
-        return Credentials.from_service_account_info(info, scopes=list(scopes))
+        info = json.loads(settings.google_service_account_json, strict=False)
+        return Credentials.from_service_account_info(
+            _normalize_service_account_info(info), scopes=list(scopes)
+        )
 
     if settings.google_service_account_file.strip():
         cred_path = Path(settings.google_service_account_file.strip())

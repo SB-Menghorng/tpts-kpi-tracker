@@ -328,6 +328,20 @@ def test_row_to_record_normalizes_sheets_auto_formatted_month_dates() -> None:
     assert record.verification_status == VerificationStatus.VERIFIED
 
 
+def test_normalize_service_account_info_unescapes_private_key_newlines() -> None:
+    from src.infrastructure.google_credentials import _normalize_service_account_info
+
+    raw = {
+        "type": "service_account",
+        "private_key": "-----BEGIN PRIVATE KEY-----\\nABC\\n-----END PRIVATE KEY-----\\n",
+    }
+    normalized = _normalize_service_account_info(raw)
+
+    assert normalized["private_key"] == (
+        "-----BEGIN PRIVATE KEY-----\nABC\n-----END PRIVATE KEY-----\n"
+    )
+
+
 def test_sheets_client_resolves_by_title_even_when_gid_is_outdated() -> None:
     from src.infrastructure.sheets_client import GoogleSheetsClient
 
