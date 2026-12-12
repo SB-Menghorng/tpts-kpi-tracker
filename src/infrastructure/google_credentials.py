@@ -12,11 +12,22 @@ from config.settings import AppSettings
 
 
 def _normalize_service_account_info(info: dict[str, object]) -> dict[str, object]:
-    """Normalize escaped newlines in `private_key` from TOML/env secrets."""
+    """Normalize `private_key` PEM formatting from TOML/env secrets."""
     normalized = dict(info)
     private_key = normalized.get("private_key")
-    if isinstance(private_key, str) and "\\n" in private_key:
-        normalized["private_key"] = private_key.replace("\\n", "\n")
+    if isinstance(private_key, str) and "BEGIN PRIVATE KEY" in private_key:
+        cleaned = private_key.replace("\\\\n", "\n").replace("\\n", "\n").replace("\r", "")
+        begin_marker = "-----BEGIN PRIVATE KEY-----"
+        end_marker = "-----END PRIVATE KEY-----"
+        if begin_marker in cleaned and end_marker in cleaned:
+            body = cleaned.split(begin_marker, 1)[1].split(end_marker, 1)[0]
+            body_b64 = "".join(body.split())
+            lines = [body_b64[i : i + 64] for i in range(0, len(body_b64), 64)]
+            normalized["private_key"] = (
+                f"{begin_marker}\n" + "\n".join(lines) + f"\n{end_marker}\n"
+            )
+        else:
+            normalized["private_key"] = cleaned
     return normalized
 
 
