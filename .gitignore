@@ -1,0 +1,35 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+.venv/
+venv/
+ENV/
+env/
+
+# Environment & Secrets (NEVER commit credentials)
+.env
+.env.local
+secret/
+*service_account*.json
+*client_secret*.json
+credentials.json
+token.json
+
+# Local Dev Evidence & Backups
+data/evidence_store/
+data/backups/
+
+# Testing & Linting
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# IDE & OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
