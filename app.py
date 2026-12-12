@@ -129,7 +129,7 @@ def main() -> None:
             key="admin_workflow_step",
         )
         st.divider()
-        st.caption("Pipeline: File Discovery → Worksheet Mapping → KPI Dashboard")
+        st.caption("Pipeline: File Discovery → Worksheet Mapping → KPI Dashboard (`v1.0.1`)")
         if st.button("Sign Out", use_container_width=True):
             clear_session(st.session_state)
             st.rerun()

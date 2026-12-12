@@ -47,6 +47,30 @@ def _load_from_st_secrets_table() -> dict[str, object] | None:
     return None
 
 
+def _build_credentials(
+    info: dict[str, object],
+    scopes: Sequence[str],
+    source_label: str,
+) -> Credentials:
+    normalized = _normalize_service_account_info(info)
+    try:
+        return Credentials.from_service_account_info(normalized, scopes=list(scopes))
+    except Exception as exc:
+        pk = str(normalized.get("private_key", ""))
+        begin = "-----BEGIN PRIVATE KEY-----"
+        end = "-----END PRIVATE KEY-----"
+        body = (
+            pk.split(begin, 1)[1].split(end, 1)[0]
+            if begin in pk and end in pk
+            else ""
+        )
+        body_clean = "".join(body.split())
+        raise ValueError(
+            f"{exc} (source={source_label}, pk_len={len(pk)}, "
+            f"b64_len={len(body_clean)}, mod4={len(body_clean) % 4})"
+        ) from exc
+
+
 def load_service_account_credentials(
     settings: AppSettings,
     scopes: Sequence[str],
@@ -54,15 +78,11 @@ def load_service_account_credentials(
     """Load Google service-account credentials from st.secrets, JSON, file, or `secret/`."""
     table_info = _load_from_st_secrets_table()
     if table_info is not None:
-        return Credentials.from_service_account_info(
-            _normalize_service_account_info(table_info), scopes=list(scopes)
-        )
+        return _build_credentials(table_info, scopes, "st_secrets_table")
 
     if settings.google_service_account_json.strip():
         info = json.loads(settings.google_service_account_json, strict=False)
-        return Credentials.from_service_account_info(
-            _normalize_service_account_info(info), scopes=list(scopes)
-        )
+        return _build_credentials(info, scopes, "google_service_account_json")
 
     if settings.google_service_account_file.strip():
         cred_path = Path(settings.google_service_account_file.strip())
