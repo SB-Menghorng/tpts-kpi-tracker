@@ -130,7 +130,7 @@ def main() -> None:
         )
         st.divider()
         st.caption("Pipeline: File Discovery → Worksheet Mapping → KPI Dashboard (`v1.0.1`)")
-        if st.button("Sign Out", use_container_width=True):
+        if st.button("Sign Out", width="stretch"):
             clear_session(st.session_state)
             st.rerun()
 

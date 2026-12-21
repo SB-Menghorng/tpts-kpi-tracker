@@ -130,7 +130,7 @@ def _render_extracted_groups(groups: list[ExtractedTeamCriteriaGroup]) -> None:
                         for item in group.criteria
                     ]
                 )
-                st.dataframe(df, use_container_width=True, hide_index=True)
+                st.dataframe(df, width="stretch", hide_index=True)
             else:
                 st.caption("No non-empty criteria rows found in this range.")
 
@@ -169,9 +169,9 @@ def render_worksheet_mapping_page(
 
     col_analyze, col_load = st.columns(2)
     analyze_clicked = col_analyze.button(
-        "Analyze Worksheets", type="primary", use_container_width=True
+        "Analyze Worksheets", type="primary", width="stretch"
     )
-    load_clicked = col_load.button("Load Saved Mappings", use_container_width=True)
+    load_clicked = col_load.button("Load Saved Mappings", width="stretch")
 
     if analyze_clicked:
         try:
@@ -243,13 +243,13 @@ def render_worksheet_mapping_page(
             }
             for r in records
         ]
-        st.dataframe(pd.DataFrame(summary_rows), use_container_width=True, hide_index=True)
+        st.dataframe(pd.DataFrame(summary_rows), width="stretch", hide_index=True)
 
         if st.button(
             "Confirm & Save All Worksheets",
             type="primary",
             key="confirm_all_worksheets_btn",
-            use_container_width=True,
+            width="stretch",
         ):
             bulk_requests: list[WorksheetMappingConfirmationRequest] = []
             skipped: list[str] = []
@@ -321,7 +321,7 @@ def render_worksheet_mapping_page(
         link_col.link_button(
             "Open Google Sheet",
             selected_record.worksheet_url,
-            use_container_width=True,
+            width="stretch",
         )
 
     rows_cache: dict[str, list[list[str]]] = st.session_state.setdefault(
@@ -340,7 +340,7 @@ def render_worksheet_mapping_page(
     st.markdown("#### 1. Worksheet Contents Preview (1-based Row Numbers)")
     if preview_rows:
         st.dataframe(
-            _build_preview_dataframe(preview_rows), use_container_width=True, hide_index=True
+            _build_preview_dataframe(preview_rows), width="stretch", hide_index=True
         )
     else:
         st.warning("This worksheet has no rows.")
@@ -428,7 +428,7 @@ def render_worksheet_mapping_page(
                 ]
 
     b_add, b_remove, b_reset = st.columns(3)
-    if b_add.button("+ Add Team Block", key=f"add_blk_{ws_key}", use_container_width=True):
+    if b_add.button("+ Add Team Block", key=f"add_blk_{ws_key}", width="stretch"):
         last_end = drafts_by_ws[ws_key][-1]["criteria_end_row"] if drafts_by_ws[ws_key] else 2
         next_team_row = last_end + 2
         next_start = next_team_row + 1
@@ -445,14 +445,14 @@ def render_worksheet_mapping_page(
         "- Remove Last Block",
         key=f"rem_blk_{ws_key}",
         disabled=len(drafts_by_ws[ws_key]) <= 1,
-        use_container_width=True,
+        width="stretch",
     ):
         drafts_by_ws[ws_key].pop()
         st.rerun()
     if b_reset.button(
         "Reset to Auto-Recommended",
         key=f"reset_blk_{ws_key}",
-        use_container_width=True,
+        width="stretch",
     ):
         suggested = suggest_team_blocks(preview_rows)
         if suggested:
@@ -513,7 +513,7 @@ def render_worksheet_mapping_page(
     if st.button(
         "Extract & Preview Annotated Teams",
         key=f"extract_btn_{ws_key}",
-        use_container_width=True,
+        width="stretch",
     ):
         try:
             col_map = ColumnMapping(
@@ -548,7 +548,7 @@ def render_worksheet_mapping_page(
         "Confirm & Save Worksheet Mapping",
         type="primary",
         key=f"confirm_ws_btn_{ws_key}",
-        use_container_width=True,
+        width="stretch",
     ):
         try:
             col_map = ColumnMapping(

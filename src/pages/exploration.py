@@ -119,16 +119,16 @@ def render_exploration_page(
     if registry_url:
         col_scan, col_load, col_open = st.columns([2, 2, 1.5])
         scan_clicked = col_scan.button(
-            "Scan Drive Folder", type="primary", use_container_width=True
+            "Scan Drive Folder", type="primary", width="stretch"
         )
-        load_clicked = col_load.button("Load Saved Registry", use_container_width=True)
-        col_open.link_button("Open Google Sheet", registry_url, use_container_width=True)
+        load_clicked = col_load.button("Load Saved Registry", width="stretch")
+        col_open.link_button("Open Google Sheet", registry_url, width="stretch")
     else:
         col_scan, col_load = st.columns(2)
         scan_clicked = col_scan.button(
-            "Scan Drive Folder", type="primary", use_container_width=True
+            "Scan Drive Folder", type="primary", width="stretch"
         )
-        load_clicked = col_load.button("Load Saved Registry", use_container_width=True)
+        load_clicked = col_load.button("Load Saved Registry", width="stretch")
 
     if scan_clicked:
         try:
@@ -227,7 +227,7 @@ def render_exploration_page(
         submitted = st.form_submit_button(
             "Confirm & Save Verified Classifications",
             type="primary",
-            use_container_width=True,
+            width="stretch",
         )
 
     if submitted:

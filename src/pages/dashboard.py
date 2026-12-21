@@ -111,7 +111,7 @@ def _render_team_monthly_cards(records: list[TeamMonthlyCompletion]) -> None:
                             for c in rec.criteria_rows
                         ]
                     )
-                    st.dataframe(df, use_container_width=True, hide_index=True)
+                    st.dataframe(df, width="stretch", hide_index=True)
 
 
 def _render_yearly_overview(yearly_records: list[TeamYearlyCompletion]) -> None:
@@ -134,7 +134,7 @@ def _render_yearly_overview(yearly_records: list[TeamYearlyCompletion]) -> None:
             for y in yearly_records
         ]
     )
-    st.dataframe(summary_df, use_container_width=True, hide_index=True)
+    st.dataframe(summary_df, width="stretch", hide_index=True)
 
     st.markdown("#### Drill Down: Yearly Progress by Team & Month")
     team_options = sorted({y.team_name for y in yearly_records})
@@ -182,7 +182,7 @@ def _render_issue_monitoring(issues: list[KPICriterionIssue]) -> None:
                         for i in incomplete
                     ]
                 ),
-                use_container_width=True,
+                width="stretch",
                 hide_index=True,
             )
         else:
@@ -205,7 +205,7 @@ def _render_issue_monitoring(issues: list[KPICriterionIssue]) -> None:
                         for i in validation
                     ]
                 ),
-                use_container_width=True,
+                width="stretch",
                 hide_index=True,
             )
         else:
@@ -230,7 +230,7 @@ def render_dashboard_page(
         return
 
     c_btn, c_meta = st.columns([1.5, 4])
-    if c_btn.button("Refresh Data", type="primary", use_container_width=True):
+    if c_btn.button("Refresh Data", type="primary", width="stretch"):
         try:
             st.session_state[_DASHBOARD_SNAPSHOT_KEY] = service.refresh_dashboard_data()
             st.success("Dashboard refreshed with latest data from verified monthly files.")

@@ -42,7 +42,7 @@ def render_login_page(auth_service: AdminAuthService, app_title: str) -> None:
         submitted = st.form_submit_button(
             "Sign In",
             type="primary",
-            use_container_width=True,
+            width="stretch",
             disabled=lockout_remaining > 0,
         )
 
