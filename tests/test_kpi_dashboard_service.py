@@ -138,9 +138,12 @@ def test_dashboard_detects_monthly_criteria_changes_and_allows_admin_verificatio
             _monthly_file("f-dec", "KFP 2026 Dec", "2026-12"),
         ]
     )
-    # Only Dec has a confirmed mapping; Nov reuses the confirmed worksheet template automatically
+    # Both Nov and Dec must have explicitly confirmed mappings (no template reuse)
     mapping_repo = InMemoryWorksheetMappingRepository(
-        [_confirmed_mapping("f-dec", "KFP 2026 Dec", "2026-12")]
+        [
+            _confirmed_mapping("f-nov", "KFP 2026 Nov", "2026-11"),
+            _confirmed_mapping("f-dec", "KFP 2026 Dec", "2026-12"),
+        ]
     )
     sheets = _FakeSheetsReader(
         worksheets_by_file={
@@ -218,4 +221,4 @@ def test_dashboard_detects_monthly_criteria_changes_and_allows_admin_verificatio
     assert refreshed.criteria_change_alerts[0].status == CriteriaChangeStatus.VERIFIED_VALID
     # Step 1 and Step 2 confirmations remain untouched
     assert len(source_repo.list_all()) == 2
-    assert len(mapping_repo.list_all()) == 1
+    assert len(mapping_repo.list_all()) == 2

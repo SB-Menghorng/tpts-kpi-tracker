@@ -373,28 +373,18 @@ class KPIDashboardService:
         confirmed_mappings = self._get_confirmed_mappings()
 
         mappings_by_file: dict[str, list[WorksheetMappingRecord]] = defaultdict(list)
-        template_by_ws_name: dict[str, WorksheetMappingRecord] = {}
         for mapping in confirmed_mappings:
             mappings_by_file[mapping.file_id].append(mapping)
-            template_by_ws_name.setdefault(mapping.worksheet_name, mapping)
 
         monthly_completions: list[TeamMonthlyCompletion] = []
         all_issues: list[KPICriterionIssue] = []
 
         for file_rec in verified_files:
-            file_mappings = mappings_by_file.get(file_rec.file_id)
-            if not file_mappings and template_by_ws_name:
-                # Reuse confirmed worksheet templates for other verified monthly files.
-                try:
-                    tabs = {t for t, _gid in self._sheets.list_worksheets(file_rec.file_id)}
-                    file_mappings = [
-                        tpl for ws_name, tpl in template_by_ws_name.items() if ws_name in tabs
-                    ]
-                except Exception as exc:
-                    logger.warning("Could not list worksheets for %s: %s", file_rec.file_name, exc)
-                    file_mappings = []
+            file_mappings = mappings_by_file.get(file_rec.file_id, [])
+            if not file_mappings:
+                continue
 
-            for mapping in file_mappings or []:
+            for mapping in file_mappings:
                 try:
                     groups = self._extract_groups_for_mapping(file_rec, mapping)
                 except Exception as exc:

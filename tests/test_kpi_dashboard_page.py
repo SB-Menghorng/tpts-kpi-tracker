@@ -103,6 +103,19 @@ def test_dashboard_page_refresh_progress_bars_and_verify_criteria_change(monkeyp
     mapping_repo = InMemoryWorksheetMappingRepository(
         [
             WorksheetMappingRecord(
+                file_id="f-nov",
+                file_name="KFP 2026 Nov",
+                reporting_month="2026-11",
+                worksheet_name="Production - Processing",
+                worksheet_gid=20,
+                confirmed_unit="Production",
+                confirmed_club="Processing",
+                confirmed_teams=["Peeling BC"],
+                column_mapping=ColumnMapping(),
+                verification_status=MappingVerificationStatus.CONFIRMED,
+                confirmed_by="admin",
+            ),
+            WorksheetMappingRecord(
                 file_id="f-dec",
                 file_name="KFP 2026 Dec",
                 reporting_month="2026-12",

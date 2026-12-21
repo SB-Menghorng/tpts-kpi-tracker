@@ -21,21 +21,29 @@ from src.models.kpi_dashboard import (
 _DASHBOARD_SNAPSHOT_KEY = "kpi_dashboard_snapshot"
 
 
+def _matches_completion_status(completed: int, total: int, selected: str) -> bool:
+    """Return True when a record's completion matches 'All', 'Complete', or 'Incomplete'."""
+    if selected == "All":
+        return True
+    is_complete = total > 0 and completed == total
+    return is_complete if selected == "Complete" else not is_complete
+
+
 def _render_overall_summary(
     monthly_records: list[TeamMonthlyCompletion],
     issues: list[KPICriterionIssue],
     pending_changes_count: int,
 ) -> None:
     team_count = len(monthly_records)
-    avg_setup = (
-        round(sum(r.setup_completion_pct for r in monthly_records) / team_count, 1)
-        if team_count
-        else 0.0
+    setup_done_teams = sum(
+        1
+        for r in monthly_records
+        if r.total_criteria > 0 and r.setup_completed_count == r.total_criteria
     )
-    avg_actual = (
-        round(sum(r.actual_completion_pct for r in monthly_records) / team_count, 1)
-        if team_count
-        else 0.0
+    actual_done_teams = sum(
+        1
+        for r in monthly_records
+        if r.total_criteria > 0 and r.actual_completed_count == r.total_criteria
     )
     incomplete_count = sum(
         1 for i in issues if i.issue_category == IssueCategory.INCOMPLETE_DATA
@@ -46,8 +54,8 @@ def _render_overall_summary(
 
     c1, c2, c3, c4, c5 = st.columns(5)
     c1.metric("Team-Month Records", team_count)
-    c2.metric("Avg Setup Completion", f"{avg_setup:.1f}%")
-    c3.metric("Avg Actual Completion", f"{avg_actual:.1f}%")
+    c2.metric("Criteria Setup Completion", f"{setup_done_teams} / {team_count}")
+    c3.metric("Actual Information Completion", f"{actual_done_teams} / {team_count}")
     c4.metric("Incomplete KPI Data", incomplete_count)
     c5.metric("Validation / Criteria Alerts", validation_count + pending_changes_count)
 
@@ -271,18 +279,42 @@ def render_dashboard_page(
     selected_team = f4.selectbox("Team", options=["All", *teams], key="dash_team")
     selected_issue = f5.selectbox("Issue / Requirement", options=issue_types, key="dash_issue")
 
+    sf1, sf2 = st.columns(2)
+    selected_setup_status = sf1.selectbox(
+        "Criteria Setup Status",
+        options=["All", "Complete", "Incomplete"],
+        key="dash_setup_status",
+    )
+    selected_actual_status = sf2.selectbox(
+        "Actual Completion Status",
+        options=["All", "Complete", "Incomplete"],
+        key="dash_actual_status",
+    )
+
     filtered_monthly = [
         r
         for r in snapshot.monthly_completions
         if (selected_year == "All" or r.year == selected_year)
         and (selected_month == "All" or r.reporting_month == selected_month)
         and (selected_team == "All" or r.team_name == selected_team)
+        and _matches_completion_status(
+            r.setup_completed_count, r.total_criteria, selected_setup_status
+        )
+        and _matches_completion_status(
+            r.actual_completed_count, r.total_criteria, selected_actual_status
+        )
     ]
     filtered_yearly = [
         y
         for y in snapshot.yearly_completions
         if (selected_year == "All" or y.year == selected_year)
         and (selected_team == "All" or y.team_name == selected_team)
+        and _matches_completion_status(
+            y.setup_completed_count, y.total_criteria, selected_setup_status
+        )
+        and _matches_completion_status(
+            y.actual_completed_count, y.total_criteria, selected_actual_status
+        )
     ]
     filtered_issues = [
         i
